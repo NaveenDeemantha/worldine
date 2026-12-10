@@ -1,10 +1,11 @@
 import '../css/app.css';
 import './bootstrap';
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
-import { createApp, h } from 'vue';
+import { createApp, h, ref } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
+import SnowfallOverlay from './Frontend/Components/SnowfallOverlay.vue';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
@@ -34,7 +35,21 @@ createInertiaApp({
         return resolvePageComponent(`./Frontend/Pages/${name}.vue`, pages);
     },
     setup({ el, App, props, plugin }) {
-        return createApp({ render: () => h(App, props) })
+        const isFrontendPage = ref(
+            (props.initialPage?.component || '').startsWith('Frontend/')
+        );
+
+        router.on('navigate', (event) => {
+            const component = event.detail?.page?.component || '';
+            isFrontendPage.value = component.startsWith('Frontend/');
+        });
+
+        return createApp({
+            render: () => [
+                h(App, props),
+                isFrontendPage.value ? h(SnowfallOverlay) : null,
+            ],
+        })
             .use(plugin)
             .use(ZiggyVue)
             .mount(el);
