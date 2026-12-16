@@ -9,11 +9,12 @@ function detectFestiveSeason() {
         return true;
     }
 
-    // Automatically active during December 1 – January 5
+    // Automatically active every year from December 1 through January 4
+    // (disables starting January 5)
     const now = new Date();
     const month = now.getMonth(); // 0 = Jan, 11 = Dec
     const day = now.getDate();
-    return month === 11 || (month === 0 && day <= 5);
+    return month === 11 || (month === 0 && day < 5);
 }
 
 function getInitialSnowEnabled() {
