@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import Navbar from '../../Components/Navbar.vue';
 import Footer from '../../Components/Footer.vue';
@@ -763,6 +763,127 @@ const testimonials = computed(() => {
     return defaultTestimonials;
 });
 
+// Story Reader Modal & Truncation Detection State
+const activeStoryIndex = ref(null);
+const storyTextRefs = ref({});
+const truncatedStories = ref({});
+const storyModalBodyRef = ref(null);
+const storyTouchStartX = ref(0);
+const storyTouchStartY = ref(0);
+
+const activeStory = computed(() => {
+    if (activeStoryIndex.value === null) return null;
+    return testimonials.value[activeStoryIndex.value] ?? null;
+});
+
+const setStoryTextRef = (el, idx) => {
+    if (el) {
+        storyTextRefs.value[idx] = el;
+    } else {
+        delete storyTextRefs.value[idx];
+    }
+};
+
+const measureTruncatedStories = () => {
+    const nextState = {};
+    testimonials.value.forEach((_, idx) => {
+        const el = storyTextRefs.value[idx];
+        if (el) {
+            nextState[idx] = el.scrollHeight > el.clientHeight + 1;
+        }
+    });
+    truncatedStories.value = nextState;
+};
+
+const openStoryReader = (idx) => {
+    activeStoryIndex.value = idx;
+};
+
+const closeStoryReader = () => {
+    activeStoryIndex.value = null;
+};
+
+const showPrevStory = () => {
+    if (activeStoryIndex.value === null || testimonials.value.length <= 1) return;
+    activeStoryIndex.value =
+        (activeStoryIndex.value - 1 + testimonials.value.length) % testimonials.value.length;
+};
+
+const showNextStory = () => {
+    if (activeStoryIndex.value === null || testimonials.value.length <= 1) return;
+    activeStoryIndex.value = (activeStoryIndex.value + 1) % testimonials.value.length;
+};
+
+const handleStoryModalTouchStart = (e) => {
+    const touch = e.changedTouches?.[0];
+    if (!touch) return;
+    storyTouchStartX.value = touch.clientX;
+    storyTouchStartY.value = touch.clientY;
+};
+
+const handleStoryModalTouchEnd = (e) => {
+    const touch = e.changedTouches?.[0];
+    if (!touch || testimonials.value.length <= 1) return;
+    const dx = touch.clientX - storyTouchStartX.value;
+    const dy = touch.clientY - storyTouchStartY.value;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0) {
+            showNextStory();
+        } else {
+            showPrevStory();
+        }
+    }
+};
+
+const handleStoryModalKeydown = (e) => {
+    if (activeStoryIndex.value === null) return;
+    if (e.key === 'Escape') {
+        closeStoryReader();
+    } else if (e.key === 'ArrowLeft') {
+        showPrevStory();
+    } else if (e.key === 'ArrowRight') {
+        showNextStory();
+    }
+};
+
+watch(activeStoryIndex, async (val) => {
+    if (typeof document !== 'undefined') {
+        document.body.style.overflow = val !== null ? 'hidden' : '';
+    }
+    if (val !== null) {
+        await nextTick();
+        if (storyModalBodyRef.value) {
+            storyModalBodyRef.value.scrollTop = 0;
+        }
+    }
+});
+
+watch(
+    testimonials,
+    async () => {
+        await nextTick();
+        measureTruncatedStories();
+    },
+    { flush: 'post' }
+);
+
+onMounted(() => {
+    nextTick(measureTruncatedStories);
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+        document.fonts.ready.then(measureTruncatedStories);
+    }
+    window.addEventListener('resize', measureTruncatedStories);
+    window.addEventListener('keydown', handleStoryModalKeydown);
+});
+
+onUnmounted(() => {
+    window.removeEventListener('resize', measureTruncatedStories);
+    window.removeEventListener('keydown', handleStoryModalKeydown);
+    if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+    }
+});
+
 // Why Choose Us Features
 const features = [
     {
@@ -1464,7 +1585,7 @@ const features = [
                         <h2 class="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 mt-0.5">Loved By Over 45,000+ Explorers</h2>
                     </div>
 
-                    <div class="flex items-center space-x-2.5">
+                    <div class="flex items-center justify-between md:justify-end gap-2.5 w-full md:w-auto">
                         <!-- Navigation Scroll Buttons -->
                         <div class="flex items-center space-x-1.5">
                             <button 
@@ -1486,7 +1607,7 @@ const features = [
                         <!-- Add Story Button -->
                         <button 
                             @click="isStoryModalOpen = true"
-                            class="px-4 py-2 rounded-full bg-slate-900 hover:bg-[#2B70B4] text-white font-extrabold text-[11px] uppercase tracking-wider shadow-sm hover:shadow-md transition-all duration-300 flex items-center space-x-1.5 flex-shrink-0 cursor-pointer"
+                            class="px-3.5 sm:px-4 py-2 rounded-full bg-slate-900 hover:bg-[#2B70B4] text-white font-extrabold text-[11px] uppercase tracking-wider shadow-sm hover:shadow-md transition-all duration-300 flex items-center space-x-1.5 flex-shrink-0 cursor-pointer"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                             <span>Share Your Story</span>
@@ -1506,12 +1627,17 @@ const features = [
                 <!-- SINGLE SCROLLABLE ROW OF STORIES -->
                 <div 
                     ref="testimonialContainerRef"
-                    class="flex items-start space-x-4 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory scroll-smooth no-scrollbar w-full"
+                    class="flex items-stretch space-x-3 sm:space-x-4 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory scroll-smooth no-scrollbar w-full"
                 >
                     <div 
                         v-for="(t, idx) in testimonials" 
                         :key="idx"
-                        class="w-[250px] sm:w-[280px] md:w-[310px] flex-shrink-0 snap-start bg-white border border-slate-200/90 hover:border-[#2B70B4]/60 p-4 sm:p-4.5 rounded-2xl flex flex-col shadow-2xs hover:shadow-lg transition-all duration-300 transform hover:-translate-y-0.5 space-y-3"
+                        role="button"
+                        tabindex="0"
+                        @click="openStoryReader(idx)"
+                        @keydown.enter.prevent="openStoryReader(idx)"
+                        @keydown.space.prevent="openStoryReader(idx)"
+                        class="group w-[82vw] max-w-[280px] sm:w-[280px] sm:max-w-none md:w-[310px] flex-shrink-0 snap-start bg-white border border-slate-200/90 hover:border-[#2B70B4]/60 p-3.5 sm:p-4.5 rounded-2xl flex flex-col shadow-2xs hover:shadow-lg active:scale-[0.99] transition-all duration-300 transform hover:-translate-y-0.5 space-y-2.5 sm:space-y-3 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2B70B4]/40"
                     >
                         <div class="space-y-2">
                             <!-- Card Header: Rating Stars & Verified Badge -->
@@ -1527,23 +1653,37 @@ const features = [
                             </div>
 
                             <!-- Review Text -->
-                            <p class="text-slate-600 text-xs italic leading-relaxed line-clamp-3 font-normal">
+                            <p
+                                :ref="(el) => setStoryTextRef(el, idx)"
+                                class="text-slate-600 text-xs italic leading-relaxed line-clamp-3 font-normal"
+                            >
                                 "{{ t.text }}"
                             </p>
 
-                            <!-- Attached Trip Photo (Aspect Ratio & Rounded Preview) -->
-                            <div v-if="t.avatar" class="relative mt-1.5 rounded-xl overflow-hidden aspect-[16/10] max-h-28 sm:max-h-32 w-full bg-slate-100 border border-slate-200/80 shadow-2xs group/img">
-                                <img 
-                                    :src="t.avatar" 
-                                    :alt="t.name + ' travel photo'" 
-                                    class="w-full h-full object-cover transition-transform duration-500 group-hover/img:scale-105"
-                                    loading="lazy"
-                                />
-                            </div>
+                            <!-- Read Full Story Indicator (shown when text overflows 3 lines) -->
+                            <button
+                                v-if="truncatedStories[idx]"
+                                type="button"
+                                @click.stop="openStoryReader(idx)"
+                                class="inline-flex items-center space-x-1 py-0.5 text-[11px] font-extrabold text-[#2B70B4] hover:text-[#1E5288] transition-colors cursor-pointer"
+                            >
+                                <span>Read full story</span>
+                                <svg class="w-3 h-3 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                            </button>
+                        </div>
+
+                        <!-- Attached Trip Photo (Aspect Ratio & Rounded Preview) -->
+                        <div v-if="t.avatar" class="mt-auto relative rounded-xl overflow-hidden aspect-[16/10] max-h-28 sm:max-h-32 w-full bg-slate-100 border border-slate-200/80 shadow-2xs group/img">
+                            <img 
+                                :src="t.avatar" 
+                                :alt="t.name + ' travel photo'" 
+                                class="w-full h-full object-cover transition-transform duration-500 group-hover/img:scale-105"
+                                loading="lazy"
+                            />
                         </div>
 
                         <!-- User Profile Info at Bottom with Default User Avatar SVG -->
-                        <div class="pt-2.5 border-t border-slate-100 flex items-center space-x-2.5">
+                        <div :class="['pt-2.5 border-t border-slate-100 flex items-center space-x-2.5', !t.avatar ? 'mt-auto' : '']">
                             <div class="w-8 h-8 rounded-full bg-slate-100 border border-slate-200/80 text-slate-400 flex items-center justify-center shadow-2xs flex-shrink-0">
                                 <svg class="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 24 24">
                                     <path fill-rule="evenodd" d="M12 4a4 4 0 100 8 4 4 0 000-8zm-2 9a6 6 0 00-6 6v1h16v-1a6 6 0 00-6-6h-4z" clip-rule="evenodd" />
@@ -1560,6 +1700,111 @@ const features = [
                 </div>
             </div>
         </section>
+
+        <!-- FULL STORY READER MODAL -->
+        <div
+            v-if="activeStory"
+            @click.self="closeStoryReader"
+            class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/70 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="`${activeStory.name} travel story`"
+        >
+            <div
+                @touchstart.passive="handleStoryModalTouchStart"
+                @touchend.passive="handleStoryModalTouchEnd"
+                class="bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 max-h-[85dvh] sm:max-h-[80vh] flex flex-col overflow-hidden text-slate-800"
+            >
+                <!-- Mobile Sheet Handle -->
+                <div class="sm:hidden flex justify-center pt-2.5 pb-0.5 flex-shrink-0">
+                    <span class="w-10 h-1 rounded-full bg-slate-200"></span>
+                </div>
+
+                <!-- Modal Header -->
+                <div class="flex items-center justify-between px-4 sm:px-5 py-2.5 sm:py-3 border-b border-slate-100 flex-shrink-0">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <div class="flex items-center space-x-0.5 flex-shrink-0">
+                            <span v-for="star in (activeStory.rating || 5)" :key="star" class="text-amber-400 text-xs sm:text-sm">★</span>
+                            <span v-if="(activeStory.rating || 5) < 5" v-for="emptyStar in (5 - (activeStory.rating || 5))" :key="'me-'+emptyStar" class="text-slate-200 text-xs sm:text-sm">★</span>
+                        </div>
+                        <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/70 inline-flex items-center space-x-1 flex-shrink-0">
+                            <svg class="w-2.5 h-2.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                            <span>Verified</span>
+                        </span>
+                        <span v-if="testimonials.length > 1" class="text-[10px] font-bold text-slate-400 tabular-nums">
+                            {{ activeStoryIndex + 1 }}/{{ testimonials.length }}
+                        </span>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="closeStoryReader"
+                        aria-label="Close story"
+                        class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center font-bold text-xs transition-colors flex-shrink-0 cursor-pointer"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Scrollable Modal Body -->
+                <div ref="storyModalBodyRef" class="px-4 sm:px-5 py-3.5 sm:py-4 overflow-y-auto space-y-3.5 flex-1">
+                    <!-- Full Trip Photo -->
+                    <div
+                        v-if="activeStory.avatar"
+                        class="rounded-xl overflow-hidden bg-slate-50 border border-slate-200/80 flex items-center justify-center"
+                    >
+                        <img
+                            :src="activeStory.avatar"
+                            :alt="activeStory.name + ' travel photo'"
+                            class="w-full max-h-44 sm:max-h-52 object-contain"
+                        />
+                    </div>
+
+                    <!-- Full Review Text -->
+                    <p class="text-slate-700 text-[13px] sm:text-sm leading-relaxed italic whitespace-pre-line break-words">
+                        "{{ activeStory.text }}"
+                    </p>
+                </div>
+
+                <!-- Modal Footer: Full Traveler Info & Compact Prev/Next Controls -->
+                <div class="px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3 flex-shrink-0">
+                    <div class="flex items-center space-x-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 flex items-center justify-center shadow-2xs flex-shrink-0">
+                            <svg class="w-4 h-4 text-slate-400" fill="currentColor" viewBox="0 0 24 24">
+                                <path fill-rule="evenodd" d="M12 4a4 4 0 100 8 4 4 0 000-8zm-2 9a6 6 0 00-6 6v1h16v-1a6 6 0 00-6-6h-4z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="font-bold text-slate-900 text-xs sm:text-[13px] leading-snug break-words">
+                                {{ activeStory.name }}
+                            </div>
+                            <div class="text-[11px] text-slate-500 leading-snug break-words">
+                                {{ activeStory.location || 'Explorer' }} • <span class="text-[#2B70B4] font-semibold">{{ activeStory.destination || 'Worldine Experience' }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-if="testimonials.length > 1" class="flex items-center space-x-1.5 flex-shrink-0">
+                        <button
+                            type="button"
+                            @click="showPrevStory"
+                            aria-label="Previous story"
+                            class="w-8 h-8 rounded-full bg-white hover:bg-[#2B70B4] text-slate-700 hover:text-white border border-slate-200 flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+                        </button>
+                        <button
+                            type="button"
+                            @click="showNextStory"
+                            aria-label="Next story"
+                            class="w-8 h-8 rounded-full bg-[#2B70B4] hover:bg-[#1E5288] text-white flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <!-- SHARE YOUR STORY PUBLIC MODAL -->
         <div v-if="isStoryModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
