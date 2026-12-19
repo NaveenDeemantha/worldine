@@ -73,7 +73,7 @@ const activeHeroImage = computed(() => {
                     {{ activeDestination ? (activeDestination.badge || activeDestination.name) : 'GLOBAL OUTBOUND EXPEDITIONS' }}
                 </span>
                 <h1 class="text-3xl sm:text-6xl font-black tracking-tight text-white uppercase leading-tight drop-shadow-lg">
-                    {{ activeDestination ? activeDestination.name : 'Explore The World With Worldine' }}
+                    {{ activeDestination ? activeDestination.name : 'Explore with Worldine' }}
                 </h1>
                 <p class="text-white text-xs sm:text-base max-w-2xl mx-auto font-bold leading-relaxed drop-shadow-md">
                     {{ activeDestination ? (activeDestination.subtitle || activeDestination.description) : 'Tailored international holiday packages across Australia, Bali, China, Dubai, Egypt, Japan, and Thailand with VIP flights, luxury resort stays, and hassle-free visa processing.' }}
