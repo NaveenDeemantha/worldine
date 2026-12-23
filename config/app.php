@@ -123,4 +123,6 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'max_tour_packages' => (int) env('MAX_TOUR_PACKAGES', 35),
+
 ];
