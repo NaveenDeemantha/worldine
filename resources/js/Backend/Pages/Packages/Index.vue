@@ -6,6 +6,15 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 const props = defineProps({
     destinations: { type: Array, default: () => [] },
     packages: { type: Array, default: () => [] },
+    maxPackages: { type: Number, default: 35 },
+});
+
+const isPackageLimitReached = computed(() => props.packages.length >= props.maxPackages);
+
+watch(isPackageLimitReached, (reached) => {
+    if (!reached) {
+        pkgForm.clearErrors('limit');
+    }
 });
 
 const searchQuery = ref('');
@@ -64,6 +73,10 @@ const onPkgFileChange = (e) => {
 };
 
 const openPackageModal = (pkg = null) => {
+    if (!pkg && isPackageLimitReached.value) {
+        return;
+    }
+    pkgForm.clearErrors();
     editingPackage.value = pkg;
     pkgImagePreview.value = null;
     if (pkg) {
@@ -136,10 +149,31 @@ const filteredPackages = computed(() => {
 
                 <button 
                     @click="openPackageModal()" 
-                    class="px-5 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#1565C0] text-white text-xs font-extrabold shadow-md flex items-center justify-center space-x-1.5 cursor-pointer"
+                    :disabled="isPackageLimitReached"
+                    :title="isPackageLimitReached ? `Maximum limit of ${maxPackages} tour packages reached` : 'Create a new tour package'"
+                    class="px-5 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#1565C0] text-white text-xs font-extrabold shadow-md flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#0D47A1]"
                 >
                     <span>+ Create New Package</span>
                 </button>
+            </div>
+
+            <!-- PACKAGE LIMIT REACHED ALERT (Only shown when limit is reached) -->
+            <div
+                v-if="isPackageLimitReached || pkgForm.errors.limit"
+                role="alert"
+                class="flex items-start space-x-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs"
+            >
+                <svg class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div class="text-xs leading-relaxed">
+                    <p class="font-extrabold text-amber-950">
+                        Tour Package Limit Reached ({{ packages.length }} / {{ maxPackages }})
+                    </p>
+                    <p class="font-medium text-amber-800 mt-0.5">
+                        {{ pkgForm.errors.limit || `You have reached the maximum limit of ${maxPackages} tour packages (including active and draft packages). Please delete an existing package before creating a new one.` }}
+                    </p>
+                </div>
             </div>
 
             <!-- SEARCH & CATEGORY FILTER BAR -->
@@ -286,6 +320,13 @@ const filteredPackages = computed(() => {
 
                     <!-- Scrollable Form Body -->
                     <form @submit.prevent="savePackage" class="flex-1 overflow-y-auto p-6 sm:p-7 space-y-6 overscroll-contain">
+                        <div
+                            v-if="pkgForm.errors.limit"
+                            role="alert"
+                            class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold"
+                        >
+                            {{ pkgForm.errors.limit }}
+                        </div>
                         
                         <!-- SECTION 1: BASIC INFORMATION -->
                         <div class="space-y-4">

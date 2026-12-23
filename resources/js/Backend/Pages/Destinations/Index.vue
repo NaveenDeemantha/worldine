@@ -1,7 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Backend/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 
 const props = defineProps({
     destinations: {
@@ -12,6 +12,18 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    maxPackages: {
+        type: Number,
+        default: 35,
+    },
+});
+
+const isPackageLimitReached = computed(() => props.packages.length >= props.maxPackages);
+
+watch(isPackageLimitReached, (reached) => {
+    if (!reached) {
+        pkgForm.clearErrors('limit');
+    }
 });
 
 const activeTab = ref('packages'); // 'packages' | 'destinations'
@@ -123,6 +135,10 @@ const openDestinationModal = (dest = null) => {
 
 // Open Package Modal
 const openPackageModal = (pkg = null) => {
+    if (!pkg && isPackageLimitReached.value) {
+        return;
+    }
+    pkgForm.clearErrors();
     editingPackage.value = pkg;
     pkgImagePreview.value = null;
     if (pkg) {
@@ -254,10 +270,31 @@ const filteredDestinations = computed(() => {
 
                     <button 
                         @click="openPackageModal()" 
-                        class="px-4 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#1565C0] text-white text-xs font-extrabold transition-all shadow-md flex items-center justify-center space-x-1.5 whitespace-nowrap"
+                        :disabled="isPackageLimitReached"
+                        :title="isPackageLimitReached ? `Maximum limit of ${maxPackages} tour packages reached` : 'Create a new tour package'"
+                        class="px-4 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#1565C0] text-white text-xs font-extrabold transition-all shadow-md flex items-center justify-center space-x-1.5 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#0D47A1]"
                     >
                         <span>+ Create Tour Package</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- PACKAGE LIMIT REACHED ALERT (Only shown when limit is reached) -->
+            <div
+                v-if="isPackageLimitReached || pkgForm.errors.limit"
+                role="alert"
+                class="flex items-start space-x-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs"
+            >
+                <svg class="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div class="text-xs leading-relaxed">
+                    <p class="font-extrabold text-amber-950">
+                        Tour Package Limit Reached ({{ packages.length }} / {{ maxPackages }})
+                    </p>
+                    <p class="font-medium text-amber-800 mt-0.5">
+                        {{ pkgForm.errors.limit || `You have reached the maximum limit of ${maxPackages} tour packages (including active and draft packages). Please delete an existing package before creating a new one.` }}
+                    </p>
                 </div>
             </div>
 
@@ -380,6 +417,13 @@ const filteredDestinations = computed(() => {
                 </div>
 
                 <form @submit.prevent="savePackage" class="space-y-6">
+                    <div
+                        v-if="pkgForm.errors.limit"
+                        role="alert"
+                        class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold"
+                    >
+                        {{ pkgForm.errors.limit }}
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Package Title</label>

@@ -24,6 +24,7 @@ class DestinationController extends Controller
         return Inertia::render('Backend/Pages/Destinations/Index', [
             'destinations' => $destinations,
             'packages' => $packages,
+            'maxPackages' => (int) config('app.max_tour_packages', 35),
         ]);
     }
 
@@ -38,6 +39,7 @@ class DestinationController extends Controller
         return Inertia::render('Backend/Pages/Packages/Index', [
             'destinations' => $destinations,
             'packages' => $packages,
+            'maxPackages' => (int) config('app.max_tour_packages', 35),
         ]);
     }
 
@@ -128,7 +130,12 @@ class DestinationController extends Controller
             );
         }
 
-        $validated['slug'] = Str::slug($validated['name']);
+        $validated['slug'] = $this->generateUniqueSlug(
+            Destination::class,
+            $validated['name'],
+            null,
+            'destination'
+        );
 
         Destination::create($validated);
 
@@ -160,7 +167,12 @@ class DestinationController extends Controller
             );
         }
 
-        $validated['slug'] = Str::slug($validated['name']);
+        $validated['slug'] = $this->generateUniqueSlug(
+            Destination::class,
+            $validated['name'],
+            $destination->id,
+            'destination'
+        );
 
         $destination->update($validated);
 
@@ -182,6 +194,15 @@ class DestinationController extends Controller
     public function storePackage(Request $request)
     {
         $isUpdate = $request->filled('id');
+
+        if (!$isUpdate) {
+            $maxPackages = (int) config('app.max_tour_packages', 35);
+            if (TourPackage::count() >= $maxPackages) {
+                return redirect()->back()->withErrors([
+                    'limit' => "Maximum limit of {$maxPackages} tour packages reached. Please delete an existing package before creating a new one.",
+                ]);
+            }
+        }
 
         $validated = $request->validate([
             'id' => 'nullable|exists:tour_packages,id',
@@ -243,12 +264,22 @@ class DestinationController extends Controller
             }
 
             if (!empty($updateData['title'])) {
-                $updateData['slug'] = Str::slug($updateData['title']);
+                $updateData['slug'] = $this->generateUniqueSlug(
+                    TourPackage::class,
+                    $updateData['title'],
+                    $package->id,
+                    'package'
+                );
             }
 
             $package->update($updateData);
         } else {
-            $validated['slug'] = Str::slug($validated['title']) ?: ('package-' . time());
+            $validated['slug'] = $this->generateUniqueSlug(
+                TourPackage::class,
+                $validated['title'],
+                null,
+                'package'
+            );
             if (isset($days) && count($days) > 0) {
                 $validated['duration_days'] = count($days);
                 $validated['duration_nights'] = max(0, count($days) - 1);
@@ -302,5 +333,26 @@ class DestinationController extends Controller
     {
         $package->delete();
         return redirect()->back()->with('success', 'Tour Package deleted successfully!');
+    }
+
+    /**
+     * Generate a unique URL slug for the given model table.
+     */
+    private function generateUniqueSlug(string $modelClass, string $source, ?int $ignoreId = null, string $fallbackPrefix = 'item'): string
+    {
+        $baseSlug = Str::slug($source) ?: ($fallbackPrefix . '-' . time());
+        $slug = $baseSlug;
+        $counter = 2;
+
+        while (
+            $modelClass::where('slug', $slug)
+                ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+                ->exists()
+        ) {
+            $slug = "{$baseSlug}-{$counter}";
+            $counter++;
+        }
+
+        return $slug;
     }
 }
